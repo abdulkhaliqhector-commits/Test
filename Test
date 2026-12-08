@@ -1,0 +1,541 @@
+-- losttoakh mini menu. Tap LT to open/close. Drag the title to move.
+local BASE="https://raw.githubusercontent.com/abdulkhaliqhector-commits/Lostto/main/"
+local N="losttoakh"
+local L,U=game:GetService("Lighting"),game:GetService("UserInputService")
+local P=(gethui and gethui()) or game:GetService("CoreGui")
+local PK,PL,TX=Color3.fromRGB(255,140,190),Color3.fromRGB(255,214,232),Color3.fromRGB(110,50,85)
+local W=Color3.new(1,1,1)
+
+if getgenv and getgenv().LTClean then pcall(getgenv().LTClean) end
+local function kill(p,n) local o=p:FindFirstChild(n) if o then o:Destroy() end end
+local function new(c,p,props) local i=Instance.new(c) for k,v in pairs(props) do i[k]=v end i.Parent=p return i end
+local function round(i,r) new("UICorner",i,{CornerRadius=UDim.new(0,r)}) end
+
+local fog
+local FX={
+ grade=function(on)
+  kill(L,"LTg") kill(L,"LTb") if not on then return end
+  new("ColorCorrectionEffect",L,{Name="LTg",TintColor=Color3.fromRGB(255,228,242),Saturation=.18,Contrast=.06,Brightness=.02})
+  new("BloomEffect",L,{Name="LTb",Intensity=.4,Size=28,Threshold=.85})
+ end,
+ fog=function(on)
+  if on then fog=fog or {L.FogColor,L.FogStart,L.FogEnd}
+   L.FogColor,L.FogStart,L.FogEnd=Color3.fromRGB(255,205,230),250,1500
+  elseif fog then L.FogColor,L.FogStart,L.FogEnd=fog[1],fog[2],fog[3] fog=nil end
+ end,
+ cross=function(on)
+  kill(P,"LTc") if not on then return end
+  local g=new("ScreenGui",P,{Name="LTc",ResetOnSpawn=false,IgnoreGuiInset=true})
+  local c=new("Frame",g,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(0,0),BackgroundTransparency=1})
+  for _,b in ipairs({{2,9,0,-9},{2,9,0,9},{9,2,-9,0},{9,2,9,0},{3,3,0,0}}) do
+   local f=new("Frame",c,{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(b[1],b[2]),Position=UDim2.fromOffset(b[3],b[4]),BackgroundColor3=PK,BorderSizePixel=0})
+   new("UIStroke",f,{Color=W,Thickness=1})
+  end
+ end,
+ mark=function(on)
+  kill(P,"LTm") if not on then return end
+  local g=new("ScreenGui",P,{Name="LTm",ResetOnSpawn=false,IgnoreGuiInset=true})
+  local l=new("TextLabel",g,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,10),Size=UDim2.fromOffset(200,30),BackgroundTransparency=1,Font=Enum.Font.GothamBold,Text=N,TextSize=24,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=W})
+  new("UIGradient",l,{Color=ColorSequence.new(Color3.fromRGB(255,190,225),Color3.fromRGB(190,160,255))})
+  new("UIStroke",l,{Color=PK,Thickness=1.5,Transparency=.5})
+ end,
+}
+
+local SRC={
+["gray_arena.lua"]=[=[
+--[[ Gray arena texture - Delta / executor script
+     Load it with:  loadstring(game:HttpGet("YOUR_RAW_GITHUB_LINK"))()
+     Replaces asset 7658055825 with the Gray arena image (client side, only you see it).
+     To remove: getgenv().GrayArenaOff = true  then run it once. ]]
+
+local RULES = {
+    {
+        name = "Gray arena (mirc' 5k TP)",
+        ids = {"7658055825"},
+        url = "https://raw.githubusercontent.com/prism658/Resources-fleasion/main/grods.png",
+        file = "gray_arena.png",
+    },
+}
+
+local W, A = writefile, getcustomasset or getsynasset
+if not (W and A) then warn("[GrayArena] executor has no writefile/getcustomasset") return end
+
+if getgenv then
+    if getgenv().GrayArenaConn then
+        for _, c in ipairs(getgenv().GrayArenaConn) do pcall(function() c:Disconnect() end) end
+        getgenv().GrayArenaConn = nil
+    end
+    if getgenv().GrayArenaOff then
+        getgenv().GrayArenaOff = nil
+        warn("[GrayArena] stopped (rejoin the game to restore the original textures)")
+        return
+    end
+end
+local conns = {}
+if getgenv then getgenv().GrayArenaConn = conns end
+
+-- class -> properties that can hold a texture id
+local PROPS = {
+    Decal = {"Texture"},
+    Texture = {"Texture"},
+    MeshPart = {"TextureID"},
+    SpecialMesh = {"TextureId"},
+    SurfaceAppearance = {"ColorMap"},
+    ImageLabel = {"Image"},
+    ImageButton = {"Image"},
+}
+
+local function download(file, url)
+    for attempt = 1, 3 do
+        local ok, r = pcall(function()
+            local d = game:HttpGet(url)
+            if (not d) or #d < 1000 or d:sub(1, 3) == "404" then error("bad download (" .. url .. ")") end
+            W(file, d)
+            return A(file)
+        end)
+        if ok then return r end
+        warn("[GrayArena] " .. tostring(r))
+        task.wait(1)
+    end
+    return nil
+end
+
+-- build id -> custom asset map
+local map = {}
+for _, rule in ipairs(RULES) do
+    local asset = download(rule.file, rule.url)
+    if asset then
+        for _, id in ipairs(rule.ids) do map[tostring(id)] = asset end
+    else
+        warn("[GrayArena] could not load: " .. rule.name)
+    end
+end
+if next(map) == nil then warn("[GrayArena] nothing to apply") return end
+
+local function fix(obj)
+    local list = PROPS[obj.ClassName]
+    if not list then return end
+    for _, prop in ipairs(list) do
+        pcall(function()
+            local id = tostring(obj[prop]):match("%d+")
+            local new = id and map[id]
+            if new and obj[prop] ~= new then obj[prop] = new end
+        end)
+    end
+end
+
+local count = 0
+for _, o in ipairs(game:GetDescendants()) do
+    fix(o)
+    count = count + 1
+    if count % 2000 == 0 then task.wait() end
+end
+conns[#conns + 1] = game.DescendantAdded:Connect(function(o)
+    task.wait(.2)
+    fix(o)
+end)
+
+print("[GrayArena] applied")
+
+]=],
+["alya_pack.lua"]=[=[
+--[[ Alya texture + sound pack - Delta / executor script
+     Load it with:  loadstring(game:HttpGet("YOUR_RAW_GITHUB_LINK"))()
+     Client side only (only you see/hear it).
+     To stop: getgenv().AlyaPackOff = true  then run it once (rejoin to restore originals). ]]
+
+local RULES = {
+    {name = "Arena Block Texture (Alya)", ids = {"7658055825"}, mode = "id", with_id = "72282886233156"},
+    {name = "N Logo (Left) - Miku", ids = {"13854780042"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/returned/refs/heads/main/left%20starter.png", file = "alya_2.png"},
+    {name = "G Logo (Right) - Miku", ids = {"13854780213"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/returned/refs/heads/main/rigth%20starter.png", file = "alya_3.png"},
+    {name = "Main Logo -> Archnemesis", ids = {"17803962335"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/returned/refs/heads/main/Archnemesis.webp", file = "alya_4.webp"},
+    {name = "Intro sound -> starter.mp3", ids = {"6384899588"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/returned/refs/heads/main/starter.mp3", file = "alya_5.mp3"},
+    {name = "ui backgrounds -> remove", ids = {"14061881951", "107726936944155", "13970862697", "17277885692", "17899937515", "17899937279", "17899937066", "17899937163", "121633287203693", "8369869661", "17277885619", "13970862959", "13220167337", "13188242420", "13220167472", "13188153054", "13188242287"}, mode = "id"},
+    {name = "headshot spark removal", ids = {"15109829804"}, mode = "id"},
+    {name = "heal sfx -> levelup", ids = {"17138490999"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg", file = "alya_8.ogg"},
+    {name = "map select -> click", ids = {"103035811146294"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/click.ogg", file = "alya_9.ogg"},
+    {name = "win -> villager yes", ids = {"16810041280"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/yes1.ogg", file = "alya_10.ogg"},
+    {name = "lose -> villager no", ids = {"16810321565"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/no1.ogg", file = "alya_11.ogg"},
+    {name = "all heads -> orb", ids = {"16537337310", "16537449730"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/orb.ogg", file = "alya_12.ogg"},
+    {name = "countdown -> pling", ids = {"17826470563"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg", file = "alya_13.ogg"},
+    {name = "kill1", ids = {"16530229616"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill1_zombie_hurt.ogg", file = "alya_14.ogg"},
+    {name = "kill2", ids = {"16530229541"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill2_ghast_death.ogg", file = "alya_15.ogg"},
+    {name = "kill3", ids = {"16530229695"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill3_wither_death.ogg", file = "alya_16.ogg"},
+    {name = "hitmarker", ids = {"13110130082"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/successful_hit.ogg", file = "alya_17.ogg"},
+    {name = "rpg explosion", ids = {"13455969017"}, mode = "cdn", url = "https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/rpg_explosion.ogg", file = "alya_18.ogg"}
+}
+
+local W, A = writefile, getcustomasset or getsynasset
+if getgenv then
+    if getgenv().AlyaPackConn then
+        for _, c in ipairs(getgenv().AlyaPackConn) do pcall(function() c:Disconnect() end) end
+        getgenv().AlyaPackConn = nil
+    end
+    if getgenv().AlyaPackOff then
+        getgenv().AlyaPackOff = nil
+        warn("[AlyaPack] stopped (rejoin to restore the original textures and sounds)")
+        return
+    end
+end
+local conns = {}
+if getgenv then getgenv().AlyaPackConn = conns end
+
+-- id -> replacement. "" means remove.
+local map = {}
+
+-- which property holds the asset id, per class
+local PROPS = {
+    Decal = {"Texture"}, Texture = {"Texture"},
+    MeshPart = {"TextureID"}, SpecialMesh = {"TextureId"},
+    SurfaceAppearance = {"ColorMap"},
+    ImageLabel = {"Image"}, ImageButton = {"Image"},
+    ParticleEmitter = {"Texture"}, Beam = {"Texture"}, Trail = {"Texture"},
+    Sound = {"SoundId"},
+}
+
+local function fix(obj)
+    local list = PROPS[obj.ClassName]
+    if not list then return end
+    for _, prop in ipairs(list) do
+        pcall(function()
+            local id = tostring(obj[prop]):match("%d+")
+            local new = id and map[id]
+            if new == nil or obj[prop] == new then return end
+            if obj.ClassName == "Sound" then
+                local was = obj.Playing
+                obj[prop] = new
+                if was and new ~= "" then obj.TimePosition = 0 obj:Play() end
+            else
+                obj[prop] = new
+            end
+        end)
+    end
+end
+
+local function scan()
+    local c = 0
+    for _, o in ipairs(game:GetDescendants()) do
+        fix(o)
+        c = c + 1
+        if c % 2000 == 0 then task.wait() end
+    end
+end
+
+-- 1) rules that need no download (swap to another id / remove)
+for _, r in ipairs(RULES) do
+    if r.mode ~= "cdn" then
+        for _, id in ipairs(r.ids) do
+            map[id] = r.with_id and ("rbxassetid://" .. r.with_id) or ""
+        end
+    end
+end
+scan()
+conns[#conns + 1] = game.DescendantAdded:Connect(function(o) task.wait(.1) fix(o) end)
+
+-- 2) rules that download a file
+if not (W and A) then
+    warn("[AlyaPack] executor has no writefile/getcustomasset - downloads skipped")
+    return
+end
+
+local function download(file, url)
+    for _ = 1, 3 do
+        local ok, r = pcall(function()
+            local d = game:HttpGet(url)
+            if (not d) or #d < 500 or d:sub(1, 3) == "404" then error("bad download (" .. url .. ")") end
+            W(file, d)
+            return A(file)
+        end)
+        if ok then return r end
+        warn("[AlyaPack] " .. tostring(r))
+        task.wait(1)
+    end
+end
+
+local loaded, failed = 0, 0
+for _, r in ipairs(RULES) do
+    if r.mode == "cdn" then
+        local asset = download(r.file, r.url)
+        if asset then
+            loaded = loaded + 1
+            for _, id in ipairs(r.ids) do map[id] = asset end
+        else
+            failed = failed + 1
+            warn("[AlyaPack] failed: " .. r.name)
+        end
+        task.wait(.1)
+    end
+end
+scan()
+print("[AlyaPack] applied. downloads ok: " .. loaded .. ", failed: " .. failed)
+
+]=],
+["misericordia_pack.lua"]=[=[
+--[[ Misericordia sky + texture pack - Delta / executor script
+     Load it with:  loadstring(game:HttpGet("YOUR_RAW_GITHUB_LINK"))()
+     Client side only (only you see/hear it).
+     To stop: getgenv().MisericordiaPackOff = true  then run it once (rejoin to restore originals). ]]
+
+local RULES = {
+    {name = "SkyboxBk", ids = {"2108482005", "14147881792", "135908632589654", "84214501374682", "10196550937", "12261809766"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "SkyboxDn", ids = {"2108545280", "10196550667", "14147882149", "103020541883227", "89972436184102", "12261813110"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "SkyboxFt", ids = {"14147882761", "12261809766", "135908632589654", "84214501374682", "10196550367", "2108482231"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "skyboxLf", ids = {"14147883091", "135908632589654", "84214501374682", "2108482395", "12261809766", "10196550128"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "skyboxRt", ids = {"14147882405", "135908632589654", "84214501374682", "2108482542", "12261809766", "10196549902"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "skyboxUP", ids = {"14147881297", "72960281658487", "92138082970751", "2108482676", "10196567794", "12261813678"}, mode = "cdn", url = "https://raw.githubusercontent.com/Marcoooooo9/misericordiasky/refs/heads/main/d41a5eb1622008ebffeac35fc04568ce.jpg", file = "miseri_1.jpg"},
+    {name = "Block Textures", ids = {"7658055825"}, mode = "id", with_id = "129228033265896"}
+}
+
+local W, A = writefile, getcustomasset or getsynasset
+if getgenv then
+    if getgenv().MisericordiaPackConn then
+        for _, c in ipairs(getgenv().MisericordiaPackConn) do pcall(function() c:Disconnect() end) end
+        getgenv().MisericordiaPackConn = nil
+    end
+    if getgenv().MisericordiaPackOff then
+        getgenv().MisericordiaPackOff = nil
+        warn("[MisericordiaPack] stopped (rejoin to restore the original textures and sounds)")
+        return
+    end
+end
+local conns = {}
+if getgenv then getgenv().MisericordiaPackConn = conns end
+
+-- id -> replacement. "" means remove.
+local map = {}
+
+-- which property holds the asset id, per class
+local PROPS = {
+    Decal = {"Texture"}, Texture = {"Texture"},
+    MeshPart = {"TextureID"}, SpecialMesh = {"TextureId"},
+    SurfaceAppearance = {"ColorMap"},
+    ImageLabel = {"Image"}, ImageButton = {"Image"},
+    ParticleEmitter = {"Texture"}, Beam = {"Texture"}, Trail = {"Texture"},
+    Sound = {"SoundId"},
+    Sky = {"SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp"},
+}
+
+local function fix(obj)
+    local list = PROPS[obj.ClassName]
+    if not list then return end
+    for _, prop in ipairs(list) do
+        pcall(function()
+            local id = tostring(obj[prop]):match("%d+")
+            local new = id and map[id]
+            if new == nil or obj[prop] == new then return end
+            if obj.ClassName == "Sound" then
+                local was = obj.Playing
+                obj[prop] = new
+                if was and new ~= "" then obj.TimePosition = 0 obj:Play() end
+            else
+                obj[prop] = new
+            end
+        end)
+    end
+end
+
+local function scan()
+    local c = 0
+    for _, o in ipairs(game:GetDescendants()) do
+        fix(o)
+        c = c + 1
+        if c % 2000 == 0 then task.wait() end
+    end
+end
+
+-- 1) rules that need no download (swap to another id / remove)
+for _, r in ipairs(RULES) do
+    if r.mode ~= "cdn" then
+        for _, id in ipairs(r.ids) do
+            map[id] = r.with_id and ("rbxassetid://" .. r.with_id) or ""
+        end
+    end
+end
+scan()
+conns[#conns + 1] = game.DescendantAdded:Connect(function(o) task.wait(.1) fix(o) end)
+
+-- 2) rules that download a file
+if not (W and A) then
+    warn("[MisericordiaPack] executor has no writefile/getcustomasset - downloads skipped")
+    return
+end
+
+local function download(file, url)
+    for _ = 1, 3 do
+        local ok, r = pcall(function()
+            local d = game:HttpGet(url)
+            if (not d) or #d < 500 or d:sub(1, 3) == "404" then error("bad download (" .. url .. ")") end
+            W(file, d)
+            return A(file)
+        end)
+        if ok then return r end
+        warn("[MisericordiaPack] " .. tostring(r))
+        task.wait(1)
+    end
+end
+
+local loaded, failed = 0, 0
+local cache = {}
+for _, r in ipairs(RULES) do
+    if r.mode == "cdn" then
+        local asset = cache[r.file]
+        if asset == nil then
+            asset = download(r.file, r.url) or false
+            cache[r.file] = asset
+            task.wait(.1)
+        end
+        if asset then
+            loaded = loaded + 1
+            for _, id in ipairs(r.ids) do map[id] = asset end
+        else
+            failed = failed + 1
+            warn("[MisericordiaPack] failed: " .. r.name)
+        end
+    end
+end
+scan()
+print("[MisericordiaPack] applied. downloads ok: " .. loaded .. ", failed: " .. failed)
+
+]=],
+["losttoakh_name.lua"]=[=[
+--[[ losttoakh - sky-blended name overlay (Delta / executor)
+     Works on top of any sky. Load it with:
+     loadstring(game:HttpGet("YOUR_RAW_GITHUB_LINK"))()
+     Change the settings below to match your sky. To remove: run it with getgenv().LosttoakhNameOff = true ]]
+
+local NAME      = "losttoakh"
+local TOP       = Color3.fromRGB(235, 190, 255)  -- light pink-lilac (top of letters)
+local BOTTOM    = Color3.fromRGB(150, 70, 230)   -- deep purple (bottom of letters)
+local GLOW      = Color3.fromRGB(190, 90, 255)   -- soft outline/glow colour
+local VISIBLE   = 0.35   -- 0 = solid, 1 = invisible (higher blends in more)
+local HEIGHT    = 0.33   -- vertical position: 0 = top of screen, 1 = bottom
+local SIZE      = 0.18   -- text height as a fraction of the screen
+
+local parent = (gethui and gethui()) or game:GetService("CoreGui")
+local old = parent:FindFirstChild("LosttoakhNameGui")
+if old then old:Destroy() end
+if getgenv and getgenv().LosttoakhNameOff then
+    getgenv().LosttoakhNameOff = nil
+    return
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LosttoakhNameGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 1
+gui.Parent = parent
+
+local label = Instance.new("TextLabel")
+label.AnchorPoint = Vector2.new(0.5, 0.5)
+label.Position = UDim2.fromScale(0.5, HEIGHT)
+label.Size = UDim2.fromScale(0.7, SIZE)
+label.BackgroundTransparency = 1
+label.Font = Enum.Font.Creepster
+label.Text = NAME
+label.TextScaled = true
+label.TextColor3 = Color3.new(1, 1, 1)   -- the gradient below supplies the colour
+label.TextTransparency = VISIBLE
+label.Parent = gui
+
+local grad = Instance.new("UIGradient")
+grad.Rotation = 90
+grad.Color = ColorSequence.new(TOP, BOTTOM)
+grad.Parent = label
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = GLOW
+stroke.Thickness = 2.5
+stroke.Transparency = math.clamp(VISIBLE + 0.25, 0, 1)
+stroke.Parent = label
+
+-- slow drift and breathing so it feels like part of the sky
+task.spawn(function()
+    local t = 0
+    while label.Parent do
+        t = t + 0.03
+        label.Position = UDim2.fromScale(0.5, HEIGHT + math.sin(t * 0.6) * 0.006)
+        label.TextTransparency = math.clamp(VISIBLE + math.sin(t) * 0.07, 0, 1)
+        task.wait(0.03)
+    end
+end)
+print("[losttoakh] name overlay on")
+
+]=],
+}
+local function pack(file,flag) return function(on)
+  if not on and getgenv then getgenv()[flag]=true end
+  local s=SRC[file] or game:HttpGet(BASE..file)
+  if not s or #s<100 or s:sub(1,3)=="404" then error("download failed: "..file) end
+  assert(loadstring(s))()
+ end end
+
+local ROWS={
+ {"EFFECTS"},{"Pastel colour + bloom",FX.grade},{"Pink fog",FX.fog},{"Crosshair",FX.cross},{"Name watermark",FX.mark},
+ {"PACKS"},
+ {"Space sky",pack("losttoakh_space_sky.lua","SpaceSkyOff")},
+ {"Nibiru sky",pack("nibiru_sky.lua","NibiruSkyOff")},
+ {"Alya pack",pack("alya_pack.lua","AlyaPackOff")},
+ {"Misericordia pack",pack("misericordia_pack.lua","MisericordiaPackOff")},
+ {"Gray arena",pack("gray_arena.lua","GrayArenaOff")},
+ {"Name overlay",pack("losttoakh_name.lua","LosttoakhNameOff")},
+}
+
+kill(P,"LTmenu")
+local gui=new("ScreenGui",P,{Name="LTmenu",ResetOnSpawn=false,DisplayOrder=20})
+local main=new("Frame",gui,{Size=UDim2.fromOffset(250,380),Position=UDim2.new(0,70,0,80),BackgroundColor3=Color3.fromRGB(255,240,247),BorderSizePixel=0})
+round(main,12) new("UIStroke",main,{Color=PK,Thickness=2})
+local title=new("TextLabel",main,{Size=UDim2.new(1,0,0,34),BackgroundColor3=PK,BorderSizePixel=0,Font=Enum.Font.GothamBold,Text=N.."  menu",TextSize=18,TextColor3=W})
+round(title,12)
+local list=new("ScrollingFrame",main,{Position=UDim2.new(0,8,0,42),Size=UDim2.new(1,-16,1,-78),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new()})
+new("UIListLayout",list,{Padding=UDim.new(0,6)})
+local status=new("TextLabel",main,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,8,1,-6),Size=UDim2.new(1,-16,0,24),BackgroundTransparency=1,Font=Enum.Font.Gotham,Text="ready",TextSize=13,TextColor3=TX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd})
+
+local state={}
+for i,r in ipairs(ROWS) do
+ local label,fn=r[1],r[2]
+ if not fn then
+  new("TextLabel",list,{Size=UDim2.new(1,0,0,20),BackgroundTransparency=1,Font=Enum.Font.GothamBold,Text=label,TextSize=12,TextColor3=PK,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=i})
+ else
+  local b=new("TextButton",list,{Size=UDim2.new(1,0,0,36),BackgroundColor3=PL,BorderSizePixel=0,Font=Enum.Font.GothamMedium,Text="  "..label,TextSize=15,TextColor3=TX,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=i})
+  round(b,8)
+  local pill=new("TextLabel",b,{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-8,.5,0),Size=UDim2.fromOffset(44,22),BackgroundColor3=W,Font=Enum.Font.GothamBold,Text="OFF",TextSize=12,TextColor3=TX})
+  round(pill,11)
+  local busy=false
+  b.MouseButton1Click:Connect(function()
+   if busy then return end busy=true
+   local want=not state[label]
+   status.Text=label.."..."
+   local ok,err=pcall(fn,want)
+   if ok then
+    state[label]=want pill.Text=want and "ON" or "OFF"
+    pill.BackgroundColor3=want and PK or W pill.TextColor3=want and W or TX
+    status.Text=label..(want and " on" or " off")
+   else warn("["..N.."] "..label..": "..tostring(err)) status.Text=label.." failed (console)" end
+   busy=false
+  end)
+ end
+end
+
+local drag,ds,sp
+title.InputBegan:Connect(function(i)
+ if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+  drag,ds,sp=true,i.Position,main.Position
+  i.Changed:Connect(function() if i.UserInputState==Enum.UserInputState.End then drag=false end end)
+ end
+end)
+U.InputChanged:Connect(function(i)
+ if drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+  local d=i.Position-ds
+  main.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)
+ end
+end)
+
+local tog=new("TextButton",gui,{Size=UDim2.fromOffset(44,44),Position=UDim2.new(0,14,0,80),BackgroundColor3=PK,BorderSizePixel=0,Font=Enum.Font.GothamBold,Text="LT",TextSize=16,TextColor3=W})
+round(tog,22)
+tog.MouseButton1Click:Connect(function() main.Visible=not main.Visible end)
+
+if getgenv then getgenv().LTClean=function()
+ for _,f in pairs(FX) do pcall(f,false) end kill(P,"LTmenu")
+end end
+print("["..N.."] menu loaded - tap LT")
